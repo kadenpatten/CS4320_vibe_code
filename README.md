@@ -1,1 +1,3 @@
 # CS4320_vibe_code
+
+Currently, `observaation/tiles.py` isn't made in a way to recognize every cell properly. There is no computer vision going on, it's essentially a dummy function that only grabs clean squares (squares with nothing obscuring their grid lines) from the game board. To get a board state for basic testing, go to 1000mines.com and run the `screenshot_board.js` function in the dev console. Later we can change that so it automatically runs when needed but for now, you need to mannually update it. on 1000mines.com make sure to choose the infinite mode since that's the only one that's been tested. solve a bit of the board to get a board state if you want to test the current code
