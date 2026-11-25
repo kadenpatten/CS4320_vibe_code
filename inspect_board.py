@@ -1,77 +1,87 @@
+"""
+Run the observation pipeline on a saved capture.
+
+Usage:
+    python inspect_board.py                  # data/board_capture.*
+    python inspect_board.py board_capture1   # data/board_capture1.*
+    python inspect_board.py board_capture1 --save-golden
+"""
+
+import argparse
+from collections import Counter
 from pathlib import Path
 
 import cv2
 
+from observation.board import classify_board
 from observation.capture import load_capture
+from observation.cells import value_name
 from observation.grid import GridGeometry
-from observation.tiles import (
-    make_tile_patches,
-    create_contact_sheet
-)
+from observation.visualize import draw_classification
 
 
 DATA = Path("data")
 DEBUG = Path("debug")
+GOLDEN = Path("tests") / "golden"
 
-DEBUG.mkdir(exist_ok=True)
 
-# Load Chrome capture.
-capture = load_capture(
-    DATA / "board_capture.png",
-    DATA / "board_capture.json"
-)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "capture",
+        nargs="?",
+        default="board_capture",
+        help="capture name in data/ (without extension)"
+    )
+    parser.add_argument(
+        "--save-golden",
+        action="store_true",
+        help="save the classification as the expected test output "
+             "(only after checking the debug image by eye)"
+    )
+    args = parser.parse_args()
 
-print("\n=== CAPTURE INFORMATION ===")
+    DEBUG.mkdir(exist_ok=True)
 
-print("Image dimensions:", capture.image.shape)
-print("Loaded chunks:", len(capture.metadata["chunks"]))
+    capture = load_capture(
+        DATA / f"{args.capture}.png",
+        DATA / f"{args.capture}.json"
+    )
 
-print("Minimum chunk:",
-      capture.min_chunk_x,
-      capture.min_chunk_y)
+    print("\n=== CAPTURE INFORMATION ===")
+    print("Image dimensions:", capture.image.shape)
+    print("Loaded chunks:", len(capture.metadata["chunks"]))
 
-print("\n=== GRID RECONSTRUCTION ===")
+    geometry = GridGeometry()
+    board = classify_board(capture, geometry)
 
-geometry = GridGeometry()
+    print("\n=== CLASSIFICATION ===")
+    counts = Counter(board.cells.values())
 
-cells = geometry.extract_cells(capture)
+    for value, count in sorted(counts.items()):
+        print(f"{value_name(value):>9}: {count}")
 
-print("Extracted cells:", len(cells))
+    print("Frontier cells:", len(board.frontier()))
 
-# Draw predicted grid over the original image.
-grid_image = geometry.draw_grid(capture)
+    cv2.imwrite(
+        str(DEBUG / f"{args.capture}_grid.png"),
+        geometry.draw_grid(capture)
+    )
+    cv2.imwrite(
+        str(DEBUG / f"{args.capture}_classified.png"),
+        draw_classification(capture, board, geometry)
+    )
 
-cv2.imwrite(
-    str(DEBUG / "grid_overlay.png"),
-    grid_image
-)
+    print("\n=== OUTPUT ===")
+    print(DEBUG / f"{args.capture}_grid.png")
+    print(DEBUG / f"{args.capture}_classified.png")
 
-# Select cells whose centers fall inside world chunk 0x0.
-center_cells = []
+    if args.save_golden:
+        GOLDEN.mkdir(parents=True, exist_ok=True)
+        path = GOLDEN / f"{args.capture}.json"
+        board.save(path)
+        print(path)
 
-for (x, y), image in cells.items():
 
-    world_x = 24 + 25 * x + 12.5
-    world_y = 24 + 25 * y + 12.5
-
-    if 0 <= world_x < 512 and 0 <= world_y < 512:
-        from observation.tiles import TilePatch
-
-        center_cells.append(
-            TilePatch(x, y, image)
-        )
-
-print("Cells in central chunk:", len(center_cells))
-
-create_contact_sheet(
-    center_cells,
-    str(DEBUG / "central_chunk_tiles.png"),
-    columns=20,
-    scale=3
-)
-
-print("\n=== OUTPUT ===")
-print("debug/grid_overlay.png")
-print("debug/central_chunk_tiles.png")
-
-print("\nObservation pipeline completed.")
+if __name__ == "__main__":
+    main()

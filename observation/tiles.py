@@ -59,8 +59,16 @@ def create_contact_sheet(
         x = col * tile_size * scale
         y = row * (tile_size * scale + label_height)
 
+        image = patch.image
+
+        if image.shape[2] == 4:
+            alpha = image[..., 3:4].astype(np.float32) / 255.0
+            image = (
+                image[..., :3] * alpha + 255.0 * (1.0 - alpha)
+            ).astype(np.uint8)
+
         enlarged = cv2.resize(
-            patch.image,
+            image,
             (tile_size * scale, tile_size * scale),
             interpolation=cv2.INTER_NEAREST
         )

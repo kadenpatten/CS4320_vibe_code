@@ -3,11 +3,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 
 @dataclass
 class BoardCapture:
-    image: object
+    image: np.ndarray  # BGRA; unrevealed cells are fully transparent.
     metadata: dict
 
     @property
@@ -38,16 +39,35 @@ class BoardCapture:
 
         return image_x, image_y
 
+    def composite(self, background=(255, 255, 255)):
+        """
+        Flatten the BGRA capture onto a solid background,
+        giving a BGR image that looks like the page does.
+        """
+
+        alpha = self.image[..., 3:4].astype(np.float32) / 255.0
+        color = self.image[..., :3].astype(np.float32)
+        bg = np.array(background, dtype=np.float32)
+
+        return (color * alpha + bg * (1.0 - alpha)).astype(np.uint8)
+
 
 def load_capture(image_path, metadata_path):
     image_path = Path(image_path)
     metadata_path = Path(metadata_path)
 
-    image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+    # Keep the alpha channel: transparency is how unrevealed
+    # cells are distinguished from revealed ones.
+    image = cv2.imread(str(image_path), cv2.IMREAD_UNCHANGED)
 
     if image is None:
         raise FileNotFoundError(
             f"Could not load image: {image_path}"
+        )
+
+    if image.ndim != 3 or image.shape[2] != 4:
+        raise ValueError(
+            f"Expected a BGRA image with an alpha channel: {image_path}"
         )
 
     with open(metadata_path, "r") as f:

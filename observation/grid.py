@@ -110,7 +110,7 @@ class GridGeometry:
     def draw_grid(self, capture):
         """Draw predicted grid lines over the captured image."""
 
-        output = capture.image.copy()
+        output = capture.composite()
         height, width = output.shape[:2]
 
         world_x = (

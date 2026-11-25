@@ -155,6 +155,7 @@ activemq-data/
 .venv
 env/
 venv/
+vibe_code_venv/
 ENV/
 env.bak/
 venv.bak/
