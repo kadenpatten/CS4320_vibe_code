@@ -96,6 +96,23 @@ def test_known_cells(cells, key, expected):
     assert classify_tile(cells[key]) == expected
 
 
+def test_pale_yellow_landmark_is_not_an_explosion():
+    """
+    board_capture4 was taken by the bot on the live site. An obelisk
+    sprite (pale yellow) over blank cells used to read as exploded
+    mines, giving 0s that touched "mines".
+    """
+
+    capture = load_capture(
+        DATA / "board_capture4.png", DATA / "board_capture4.json"
+    )
+    board = classify_board(capture)
+
+    assert [board.get(50, y) for y in (-55, -54, -53)] == [0, 0, 0]
+    assert MINE not in board.cells.values()
+    assert board.contradictions() == []
+
+
 @pytest.mark.parametrize("name", CAPTURES)
 def test_no_contradictions(name):
     """Every number must be consistent with the mines around it."""

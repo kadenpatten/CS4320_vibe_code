@@ -6,7 +6,6 @@ from observation.cells import (
     UNKNOWN,
     FLAG,
     MINE,
-    OCCLUDED,
     classify_tile,
 )
 from observation.grid import GridGeometry
@@ -95,7 +94,8 @@ class BoardState:
 
             values = [self.cells[n] for n in neighbors]
             known = sum(v in (FLAG, MINE) for v in values)
-            possible = known + sum(v in (UNKNOWN, OCCLUDED) for v in values)
+            # OCCLUDED cells are revealed, so they cannot be mines.
+            possible = known + sum(v == UNKNOWN for v in values)
 
             if not known <= value <= possible:
                 result.append(((x, y), value, known, possible))

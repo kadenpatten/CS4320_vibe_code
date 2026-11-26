@@ -1,0 +1,3 @@
+{"level": "beginner", "mode": "standard", "won": false, "safe_clicks": 19, "guesses": 2, "guess_probabilities": [0.1235, 0.2857], "opened_fraction": 0.9437, "seconds": 0.88, "final_face": "sad", "unrecognized_states": []}
+{"level": "beginner", "mode": "standard", "won": true, "safe_clicks": 22, "guesses": 2, "guess_probabilities": [0.1235, 0.1169], "opened_fraction": 1.0, "seconds": 1.02, "final_face": "glasses", "unrecognized_states": []}
+{"level": "beginner", "mode": "standard", "won": true, "safe_clicks": 20, "guesses": 9, "guess_probabilities": [0.1235, 0.1039, 0.0936, 0.0848, 0.067, 0.0774, 0.0722, 0.0132, 0.009], "opened_fraction": 1.0, "seconds": 1.2, "final_face": "glasses", "unrecognized_states": []}

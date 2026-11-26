@@ -1,0 +1,6 @@
+{
+  "level": "expert",
+  "mode": "no-guessing",
+  "games": 2,
+  "headless": true
+}

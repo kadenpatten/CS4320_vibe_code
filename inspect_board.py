@@ -17,7 +17,8 @@ from observation.board import classify_board
 from observation.capture import load_capture
 from observation.cells import value_name
 from observation.grid import GridGeometry
-from observation.visualize import draw_classification
+from observation.visualize import draw_analysis, draw_classification
+from solver import analyze, choose_moves
 
 
 DATA = Path("data")
@@ -63,6 +64,28 @@ def main():
 
     print("Frontier cells:", len(board.frontier()))
 
+    contradictions = board.contradictions()
+
+    if contradictions:
+        print("WARNING: impossible numbers (likely misreads):",
+              contradictions[:10])
+
+    print("\n=== SOLVER ===")
+    analysis = analyze(board)
+    moves = choose_moves(board, analysis)
+
+    print("Certainly safe:", len(analysis.safe))
+    print("Certain mines:", len(analysis.mines))
+
+    if moves and not moves[0].certain:
+        print(f"No safe move; best guess {moves[0].cell} "
+              f"with P(mine) = {moves[0].probability:.2f}")
+
+    cv2.imwrite(
+        str(DEBUG / f"{args.capture}_solver.png"),
+        draw_analysis(capture, analysis, geometry)
+    )
+
     cv2.imwrite(
         str(DEBUG / f"{args.capture}_grid.png"),
         geometry.draw_grid(capture)
@@ -75,6 +98,7 @@ def main():
     print("\n=== OUTPUT ===")
     print(DEBUG / f"{args.capture}_grid.png")
     print(DEBUG / f"{args.capture}_classified.png")
+    print(DEBUG / f"{args.capture}_solver.png")
 
     if args.save_golden:
         GOLDEN.mkdir(parents=True, exist_ok=True)

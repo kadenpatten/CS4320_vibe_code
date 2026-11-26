@@ -74,7 +74,12 @@ TRANSPARENT_ALPHA = 16
 MIN_DIGIT_PIXELS = 12        # Core pixels needed to accept a digit.
 MIN_BACKGROUND_PIXELS = 12   # Background pixels needed to trust alpha.
 MIN_FLAG_PIXELS = 5
-MIN_EXPLOSION_PIXELS = 40
+
+# An explosion has a saturated yellow body and a white-hot center.
+# Across 352 real explosions the minimums were 42 and 52 pixels; pale
+# yellow landmarks (e.g. an obelisk at RGB 255,215,130) have neither.
+MIN_EXPLOSION_YELLOW = 20
+MIN_EXPLOSION_WHITE = 25
 
 
 def _near(rgb, color, tolerance=COLOR_TOLERANCE):
@@ -124,8 +129,11 @@ def _background_alpha(rgb, alpha):
 
 def _is_explosion(rgb):
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    yellow = (r >= 230) & (g >= 200) & (b <= 160)
-    return yellow.sum() >= MIN_EXPLOSION_PIXELS
+    yellow = (r >= 250) & (g >= 225) & (b <= 60)
+    white_hot = (r >= 250) & (g >= 250) & (b >= 200)
+
+    return (yellow.sum() >= MIN_EXPLOSION_YELLOW
+            and white_hot.sum() >= MIN_EXPLOSION_WHITE)
 
 
 def _is_flag(rgb):
