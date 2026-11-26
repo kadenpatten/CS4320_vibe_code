@@ -1,0 +1,41 @@
+{
+  "model": "C:\\Users\\Kaden\\Documents\\USU\\Fall2026\\CS4320\\CS4320_vibe_code\\models\\guess_model.joblib",
+  "games_per_level": 5000,
+  "test_seed": 3000000,
+  "levels": {
+    "expert": {
+      "games": 5000,
+      "baseline_win_rate": 0.364,
+      "candidate_win_rate": 0.3796,
+      "difference": 0.0156,
+      "difference_ci95": [
+        0.002072971144970525,
+        0.029127028855029474
+      ],
+      "won_only_by_baseline": 557,
+      "won_only_by_candidate": 635,
+      "mcnemar_p": 0.025690035861892876,
+      "runs": {
+        "solver": "runs\\20261125_200040_eval_expert_solver",
+        "model": "runs\\20261125_200040_eval_expert_model"
+      }
+    },
+    "beginner": {
+      "games": 5000,
+      "baseline_win_rate": 0.9026,
+      "candidate_win_rate": 0.811,
+      "difference": -0.0916,
+      "difference_ci95": [
+        -0.1047658742566075,
+        -0.07843412574339251
+      ],
+      "won_only_by_baseline": 814,
+      "won_only_by_candidate": 356,
+      "mcnemar_p": 9.142931290319681e-42,
+      "runs": {
+        "solver": "runs\\20261125_200040_eval_beginner_solver",
+        "model": "runs\\20261125_200040_eval_beginner_model"
+      }
+    }
+  }
+}

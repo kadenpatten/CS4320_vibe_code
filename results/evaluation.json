@@ -1,0 +1,58 @@
+{
+  "model": "C:\\Users\\Kaden\\Documents\\USU\\Fall2026\\CS4320\\CS4320_vibe_code\\models\\guess_model.joblib",
+  "games_per_level": 20000,
+  "test_seed": 3000000,
+  "levels": {
+    "expert": {
+      "games": 20000,
+      "baseline_win_rate": 0.3777,
+      "candidate_win_rate": 0.38245,
+      "difference": 0.00475,
+      "difference_ci95": [
+        -0.002431834737377352,
+        0.011931834737377352
+      ],
+      "won_only_by_baseline": 2638,
+      "won_only_by_candidate": 2733,
+      "mcnemar_p": 0.1996183911919209,
+      "runs": {
+        "solver": "runs\\20261125_204648_eval_expert_solver",
+        "model": "runs\\20261125_204648_eval_expert_model"
+      }
+    },
+    "intermediate": {
+      "games": 20000,
+      "baseline_win_rate": 0.76565,
+      "candidate_win_rate": 0.77915,
+      "difference": 0.0135,
+      "difference_ci95": [
+        0.007048089785187646,
+        0.01995191021481235
+      ],
+      "won_only_by_baseline": 2034,
+      "won_only_by_candidate": 2304,
+      "mcnemar_p": 4.3993986294521515e-05,
+      "runs": {
+        "solver": "runs\\20261125_204648_eval_intermediate_solver",
+        "model": "runs\\20261125_204648_eval_intermediate_model"
+      }
+    },
+    "beginner": {
+      "games": 20000,
+      "baseline_win_rate": 0.9038,
+      "candidate_win_rate": 0.9163,
+      "difference": 0.0125,
+      "difference_ci95": [
+        0.007628626117818507,
+        0.017371373882181494
+      ],
+      "won_only_by_baseline": 1112,
+      "won_only_by_candidate": 1362,
+      "mcnemar_p": 5.43814278664453e-07,
+      "runs": {
+        "solver": "runs\\20261125_204648_eval_beginner_solver",
+        "model": "runs\\20261125_204648_eval_beginner_model"
+      }
+    }
+  }
+}

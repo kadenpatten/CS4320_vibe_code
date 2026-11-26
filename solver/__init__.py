@@ -4,5 +4,6 @@ from solver.solver import (
     Analysis,
     Move,
     analyze,
+    analyze_counted,
     choose_moves,
 )

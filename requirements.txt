@@ -1,4 +1,10 @@
-numpy>=2.0
-opencv-python>=4.9
-pytest>=8.0
-selenium>=4.20
+# Exact versions used to produce the reported results (Python 3.12).
+numpy==2.5.5
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+threadpoolctl==3.8.0
+opencv-python==5.1.0.95
+pytest==9.2.0
+# Only needed for playing on the live site (play.py, play_infinite.py).
+selenium==4.54.0

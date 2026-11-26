@@ -12,6 +12,7 @@ Certainty does not depend on the density: a cell is safe only if it
 is a non-mine in every arrangement satisfying the constraints.
 """
 
+import math
 from bisect import bisect_right
 from collections import deque
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from observation.board import NEIGHBOR_OFFSETS
-from observation.cells import UNKNOWN
+from observation.cells import UNKNOWN, FLAG, MINE
 from solver.constraints import (
     InconsistentBoard,
     build_constraints,
@@ -44,6 +45,7 @@ class Analysis:
     probabilities: dict = field(default_factory=dict)  # frontier cell -> P(mine)
     safe: list = field(default_factory=list)
     mines: list = field(default_factory=list)
+    groups: list = field(default_factory=list)   # cells of each constraint group
 
     def probability(self, cell):
         """P(mine) for any unrevealed cell."""
@@ -91,7 +93,7 @@ def _variable_order(constraints):
     return bfs(bfs(min(adjacency))[-1])
 
 
-def _group_marginals(constraints, ratio):
+def _group_marginals(constraints, ratio=1.0, by_count=False):
     """
     Weighted model counting over one constraint group.
 
@@ -101,8 +103,15 @@ def _group_marginals(constraints, ratio):
     carries its total weight and, per cell, the weight of the
     arrangements in which that cell is a mine.
 
+    With by_count=True the state also includes the number of mines
+    placed so far, so arrangements with different mine totals are kept
+    apart (needed when the board's total mine count is known).
+
     Returns:
-        (cells, P(mine) array aligned with cells)
+        by_count=False: (cells, P(mine) array aligned with cells)
+        by_count=True:  (cells, {k: (weight, mine-weight array)}) for
+                        arrangements with exactly k mines in the group.
+                        All weights share one unknown scale factor.
     """
 
     order = _variable_order(constraints)
@@ -126,7 +135,9 @@ def _group_marginals(constraints, ratio):
         return len(positions[k]) - bisect_right(positions[k], i)
 
     active = []
-    states = {(): (1.0, np.zeros(n))}
+    # Key: (running counts of active constraints, mines placed so far).
+    # The mine count stays 0 unless by_count is set.
+    states = {((), 0): (1.0, np.zeros(n))}
 
     for i in range(n):
         current = active + starting[i]
@@ -137,7 +148,7 @@ def _group_marginals(constraints, ratio):
 
         next_states = {}
 
-        for key, (weight, marginal) in states.items():
+        for (key, placed), (weight, marginal) in states.items():
             key = key + padding
 
             for is_mine in (0, 1):
@@ -163,7 +174,10 @@ def _group_marginals(constraints, ratio):
                 if is_mine:
                     new_marginal[i] += new_weight
 
-                new_key = tuple(counts[j] for j in keep)
+                new_key = (
+                    tuple(counts[j] for j in keep),
+                    placed + is_mine if by_count else 0,
+                )
 
                 if new_key in next_states:
                     w, m = next_states[new_key]
@@ -185,6 +199,10 @@ def _group_marginals(constraints, ratio):
             k: (w / scale, m / scale) for k, (w, m) in next_states.items()
         }
         active = [current[j] for j in keep]
+
+    if by_count:
+        # Every constraint has closed, so only the mine count remains.
+        return order, {placed: wm for (_, placed), wm in states.items()}
 
     (weight, marginal), = states.values()
 
@@ -214,6 +232,136 @@ def analyze(board, density=DEFAULT_DENSITY):
                 analysis.mines.append(cell)
 
             analysis.probabilities[cell] = p
+
+    analysis.safe.sort()
+    analysis.mines.sort()
+
+    return analysis
+
+
+def _log_comb(n, k):
+    if k < 0 or k > n:
+        return -math.inf
+
+    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
+
+
+def _classify(analysis, cell, p):
+    """Record P(mine) for a cell, snapping rounding error to 0 or 1."""
+
+    if p < EPSILON:
+        p = 0.0
+        analysis.safe.append(cell)
+    elif p > 1.0 - EPSILON:
+        p = 1.0
+        analysis.mines.append(cell)
+
+    analysis.probabilities[cell] = p
+
+
+def analyze_counted(board, total_mines):
+    """
+    Exact P(mine) for every unrevealed cell of a finite board that
+    holds exactly `total_mines` mines (flags and exploded mines count).
+
+    Every arrangement of the mines consistent with the numbers is
+    equally likely. An arrangement putting k mines on the frontier
+    leaves (remaining - k) mines for the I unconstrained ("interior")
+    cells, which can be placed in C(I, remaining - k) ways. So each
+    constraint group is counted by its number of mines, the groups are
+    combined by convolution, and every frontier total k is weighted by
+    C(I, remaining - k).
+
+    Every UNKNOWN cell in `board` must be a real cell; classic boards
+    are padded with OCCLUDED walls (see game.classic.bounded_board).
+
+    Unlike analyze(), the returned `density` is the exact probability
+    for interior cells. If the count makes the interior certain (all
+    remaining mines are on the frontier, or none are), the interior
+    cells are added to `safe` / `mines` too.
+
+    Cells are called safe (or mines) when their probability is within
+    EPSILON of 0 (or 1); with exact counting that is their true chance.
+    """
+
+    unknown = [c for c, v in board.cells.items() if v == UNKNOWN]
+    known = sum(1 for v in board.cells.values() if v in (FLAG, MINE))
+    remaining = total_mines - known
+
+    if not 0 <= remaining <= len(unknown):
+        raise InconsistentBoard(
+            f"{remaining} mines left for {len(unknown)} unrevealed cells"
+        )
+
+    groups = [
+        _group_marginals(group, by_count=True)
+        for group in connected_components(build_constraints(board))
+    ]
+    constrained = {cell for cells, _ in groups for cell in cells}
+    interior = [c for c in unknown if c not in constrained]
+
+    # Mine-count distribution of each group, up to its own scale.
+    distributions = []
+
+    for cells, by_count in groups:
+        distribution = np.zeros(len(cells) + 1)
+        for k, (weight, _) in by_count.items():
+            distribution[k] = weight
+        distributions.append(distribution)
+
+    # ways[K]: placements of the leftover mines in the interior when the
+    # frontier holds K mines, scaled so the largest is 1.
+    log_ways = np.array([
+        _log_comb(len(interior), remaining - k)
+        for k in range(len(constrained) + 1)
+    ])
+
+    if not np.isfinite(log_ways).any():
+        raise InconsistentBoard("the mine total doesn't fit the board")
+
+    ways = np.exp(log_ways - log_ways[np.isfinite(log_ways)].max())
+
+    # prefix[g] / suffix[g]: count distribution of groups before g / from g on.
+    prefix = [np.ones(1)]
+    for distribution in distributions:
+        prefix.append(np.convolve(prefix[-1], distribution))
+
+    suffix = [np.ones(1)]
+    for distribution in reversed(distributions):
+        suffix.append(np.convolve(suffix[-1], distribution))
+    suffix.reverse()
+
+    frontier_total = prefix[-1]
+    z = float(frontier_total @ ways)
+
+    if z <= 0.0:
+        raise InconsistentBoard("the mine total doesn't fit the numbers")
+
+    analysis = Analysis(density=0.0)
+    analysis.groups = [tuple(cells) for cells, _ in groups]
+
+    for g, (cells, by_count) in enumerate(groups):
+        others = np.convolve(prefix[g], suffix[g + 1])
+        # weight[k]: total weight of everything else when this group has k mines.
+        weight = np.array([
+            others @ ways[k:k + len(others)] for k in range(len(cells) + 1)
+        ])
+        mine_weight = sum(m * weight[k] for k, (_, m) in by_count.items())
+
+        for cell, p in zip(cells, mine_weight / z):
+            _classify(analysis, cell, float(p))
+
+    if interior:
+        leftover = remaining - np.arange(len(frontier_total))
+        expected = float((frontier_total * ways * leftover).sum()) / z
+        density = expected / len(interior)
+
+        if density < EPSILON or density > 1.0 - EPSILON:
+            for cell in interior:
+                _classify(analysis, cell, density)
+            density = round(density)
+
+        analysis.density = density
 
     analysis.safe.sort()
     analysis.mines.sort()

@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from game.classic import LEVELS, MODES, ClassicBrowser
-from game.classic_bot import ClassicBot, result_json
+from game.classic_bot import SOLVERS, ClassicBot, result_json
 
 
 RUNS = Path(__file__).resolve().parent / "runs"
@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--level", choices=tuple(LEVELS), default="expert")
     parser.add_argument("--mode", choices=MODES, default="standard")
     parser.add_argument("--games", type=int, default=1)
+    parser.add_argument("--solver", choices=SOLVERS, default="exact")
     parser.add_argument("--headless", action="store_true")
     args = parser.parse_args()
 
@@ -46,7 +47,7 @@ def main():
 
         with open(run_dir / "games.jsonl", "a") as games, \
                 open(run_dir / "guesses.jsonl", "a") as guesses:
-            bot = ClassicBot(browser, guess_log=guesses)
+            bot = ClassicBot(browser, guess_log=guesses, solver=args.solver)
 
             for i in range(1, args.games + 1):
                 result = bot.play_game()

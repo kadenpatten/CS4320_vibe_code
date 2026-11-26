@@ -10,8 +10,14 @@ import time
 from dataclasses import asdict, dataclass, field
 
 from observation.cells import UNKNOWN, FLAG, MINE
-from solver import analyze, choose_moves
+from solver import analyze, analyze_counted, choose_moves
 
+
+# How the bot computes probabilities:
+#   "exact":   exact counting with the known mine total (default).
+#   "density": independent mines at an estimated density (the original
+#              approximation, kept for comparison).
+SOLVERS = ("exact", "density")
 
 DENSITY_ITERATIONS = 4
 _MIN_DENSITY = 1e-4
@@ -56,6 +62,19 @@ def estimate_density(state, iterations=DENSITY_ITERATIONS):
     return analysis, density
 
 
+def analyze_state(state, solver="exact"):
+    """(analysis, density of unconstrained cells) by the chosen method."""
+
+    if solver == "exact":
+        analysis = analyze_counted(state.board, state.total_mines)
+        return analysis, analysis.density
+
+    if solver == "density":
+        return estimate_density(state)
+
+    raise ValueError(f"solver must be one of {SOLVERS}")
+
+
 def board_rows(state):
     """Compact text board for logs: '.' unopened, 'F' flag, '*' mine, digits."""
 
@@ -82,17 +101,28 @@ class GameResult:
     seconds: float = 0.0
     final_face: str = ""
     unrecognized_states: list = field(default_factory=list)
+    lost_on_guess: bool = False    # The losing click was a guess.
 
 
 class ClassicBot:
-    def __init__(self, browser, verbose=True, guess_log=None):
+    def __init__(self, browser, verbose=True, guess_log=None, solver="exact",
+                 policy=None):
         """
         Args:
-            browser: an open ClassicBrowser.
+            browser: an open ClassicBrowser (or ClassicSimulator).
             guess_log: optional writable text file; one JSON line is
                 appended per guess.
+            solver: "exact" or "density" (see SOLVERS).
+            policy: optional guess policy (see ml.policies) with
+                choose(state, analysis, default_move) -> Move. Without
+                one, the solver's lowest-probability guess is used.
         """
 
+        if solver not in SOLVERS:
+            raise ValueError(f"solver must be one of {SOLVERS}")
+
+        self.solver = solver
+        self.policy = policy
         self.browser = browser
         self.verbose = verbose
         self.guess_log = guess_log
@@ -131,6 +161,7 @@ class ClassicBot:
             "cell": list(move.cell),
             "probability": move.probability,
             "density": density,
+            "solver": self.solver,
             "hit_mine": after.lost,
         }) + "\n")
         self.guess_log.flush()
@@ -140,6 +171,9 @@ class ClassicBot:
 
         self.browser.new_game()
         self.game_index += 1
+
+        if hasattr(self.policy, "start_game"):
+            self.policy.start_game()
         result = GameResult(level=self.browser.level, mode=self.browser.mode,
                             won=False)
         unrecognized = set()
@@ -147,7 +181,7 @@ class ClassicBot:
         state = self.browser.read()
 
         while not state.over:
-            analysis, density = estimate_density(state)
+            analysis, density = analyze_state(state, self.solver)
             moves = choose_moves(state.board, analysis)
 
             if not moves:
@@ -167,17 +201,21 @@ class ClassicBot:
                         break
             else:
                 move = moves[0]
+
+                if self.policy is not None:
+                    move = self.policy.choose(state, analysis, move)
+
                 before = state
                 self.browser.reveal(move.cell)
                 state = self._wait_for(move.cell)
+                result.lost_on_guess = state.lost
                 result.guesses += 1
                 result.guess_probabilities.append(round(move.probability, 4))
                 self._record_guess(before, move, density, state)
 
             unrecognized.update(state.unrecognized)
 
-        # Let any end-of-game redraw (face, revealed mines) settle.
-        time.sleep(0.2)
+        self.browser.settle()
         state = self.browser.read()
         unrecognized.update(state.unrecognized)
 

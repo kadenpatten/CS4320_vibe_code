@@ -243,6 +243,11 @@ class ClassicBrowser:
             lambda d: not (s := self.read()).started and s.face != "sad"
         )
 
+    def settle(self):
+        """Let any end-of-game redraw (face, revealed mines) finish."""
+
+        time.sleep(0.2)
+
     def close(self):
         self.driver.quit()
 
