@@ -224,3 +224,6 @@ __marimo__/
 runs/
 debug/
 data/training/
+
+
+.claude/

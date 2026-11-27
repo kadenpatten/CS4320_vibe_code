@@ -30,6 +30,7 @@ import numpy as np
 from game.classic import LEVELS
 from game.classic_bot import ClassicBot
 from game.simulator import ClassicSimulator
+from keep_awake import keep_awake
 from ml.features import FEATURE_NAMES, N_FEATURES
 from ml.policies import ExplorePolicy
 from ml.seeds import MAX_GAMES_PER_SPLIT, SPLITS
@@ -120,8 +121,9 @@ def main():
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
 
-    generate(args.level, args.split, args.games, args.epsilon, args.workers,
-             args.out)
+    with keep_awake():
+        generate(args.level, args.split, args.games, args.epsilon,
+                 args.workers, args.out)
 
 
 if __name__ == "__main__":

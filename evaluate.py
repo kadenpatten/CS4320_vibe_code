@@ -19,6 +19,7 @@ from pathlib import Path
 
 from compare_runs import compare, report
 from game.classic import LEVELS
+from keep_awake import keep_awake
 from ml.seeds import TEST_SEED
 from simulate import run
 
@@ -37,6 +38,11 @@ def main():
     parser.add_argument("--out", default=str(RESULTS / "evaluation"))
     args = parser.parse_args()
 
+    with keep_awake():
+        evaluate(args)
+
+
+def evaluate(args):
     stamp = time.strftime("%Y%m%d_%H%M%S")
     rows = {}
 

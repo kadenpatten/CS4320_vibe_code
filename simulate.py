@@ -23,10 +23,11 @@ from pathlib import Path
 from game.classic import LEVELS
 from game.classic_bot import SOLVERS, ClassicBot, result_json
 from game.simulator import ClassicSimulator
+from keep_awake import keep_awake
 
 
 RUNS = Path(__file__).resolve().parent / "runs"
-POLICIES = ("solver", "model")
+POLICIES = ("solver", "model", "rollout")
 
 _models = {}   # per worker process: model path -> loaded model
 
@@ -46,9 +47,17 @@ def wilson_interval(wins, games, z=1.96):
     return center - half, center + half
 
 
-def make_policy(policy, model_path):
+def make_policy(policy, model_path, game_seed=0, rollout=(10, 5)):
     if policy == "solver":
         return None
+
+    if policy == "rollout":
+        import random
+        from ml.policies import RolloutPolicy
+
+        samples, top_k = rollout
+        return RolloutPolicy(samples, top_k,
+                             random.Random(f"rollout-{game_seed}"))
 
     from ml.model_io import load_model
     from ml.policies import ModelPolicy
@@ -62,13 +71,15 @@ def make_policy(policy, model_path):
 def play_one(job):
     """Play game `index` with its own seed. Runs in a worker process."""
 
-    level, seed, index, solver, policy, model_path = job
+    level, seed, index, solver, policy, model_path, rollout = job
     simulator = ClassicSimulator(seed=seed + index)
     simulator.set_level(level)
 
     guesses = io.StringIO()
     bot = ClassicBot(simulator, verbose=False, guess_log=guesses,
-                     solver=solver, policy=make_policy(policy, model_path))
+                     solver=solver,
+                     policy=make_policy(policy, model_path, seed + index,
+                                        rollout))
     bot.game_index = index - 1   # play_game increments it to `index`.
     result = bot.play_game()
 
@@ -76,8 +87,12 @@ def play_one(job):
 
 
 def run(level="expert", games=1000, seed=0, solver="exact", policy="solver",
-        model=None, workers=None, name=None, verbose=True):
-    """Play `games` games; returns the run directory."""
+        model=None, workers=None, name=None, verbose=True, samples=10,
+        top_k=5):
+    """
+    Play `games` games; returns the run directory. `samples` and
+    `top_k` configure the rollout policy.
+    """
 
     if policy == "model" and not model:
         raise ValueError("--policy model needs --model")
@@ -89,11 +104,13 @@ def run(level="expert", games=1000, seed=0, solver="exact", policy="solver",
     (run_dir / "config.json").write_text(json.dumps({
         "level": level, "games": games, "seed": seed, "solver": solver,
         "policy": policy, "model": str(model) if model else None,
+        "rollout_samples": samples if policy == "rollout" else None,
+        "rollout_top_k": top_k if policy == "rollout" else None,
         "workers": workers, "simulated": True,
     }, indent=2))
 
     model = str(model) if model else None
-    jobs = [(level, seed, i, solver, policy, model)
+    jobs = [(level, seed, i, solver, policy, model, (samples, top_k))
             for i in range(1, games + 1)]
     wins = guesses = 0
     start = time.time()
@@ -135,11 +152,16 @@ def main():
     parser.add_argument("--policy", choices=POLICIES, default="solver")
     parser.add_argument("--model", default=None,
                         help="trained model (.joblib) for --policy model")
+    parser.add_argument("--samples", type=int, default=10,
+                        help="rollout policy: sampled layouts per guess")
+    parser.add_argument("--top-k", type=int, default=5,
+                        help="rollout policy: candidates per guess")
     parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
-    run(args.level, args.games, args.seed, args.solver, args.policy,
-        args.model, args.workers)
+    with keep_awake():
+        run(args.level, args.games, args.seed, args.solver, args.policy,
+            args.model, args.workers, samples=args.samples, top_k=args.top_k)
 
 
 if __name__ == "__main__":

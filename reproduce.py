@@ -3,7 +3,7 @@ Reproduce the reported results from scratch: generate data, train the
 guess model, and evaluate it against the solver, all in the simulator.
 
 Usage:
-    python reproduce.py            # full run (see README for timings)
+    python reproduce.py            # full run
     python reproduce.py --quick    # small smoke test, a few minutes
 
 The quick run writes to separate files (data/training/quick_*,
@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from game.classic import LEVELS
+from keep_awake import keep_awake
 
 
 ROOT = Path(__file__).resolve().parent
@@ -38,6 +39,11 @@ def main():
     parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
+    with keep_awake():
+        pipeline(args)
+
+
+def pipeline(args):
     cfg = QUICK if args.quick else FULL
     data = ROOT / "data" / "training"
     model = ROOT / "models" / f"{cfg['prefix']}guess_model"

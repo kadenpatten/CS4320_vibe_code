@@ -35,6 +35,46 @@ class ClassicSimulator:
         self.total_mines = None
         self.width = self.height = 0
 
+    @classmethod
+    def custom(cls, width, height, mines, seed=None, level="custom"):
+        """A board of any size, mines placed after the first click."""
+
+        sim = cls(seed)
+        sim.width, sim.height, sim.total_mines = width, height, mines
+        sim.level, sim.mode = level, "standard"
+        sim.new_game()
+        return sim
+
+    @classmethod
+    def from_layout(cls, state, mines, level="custom"):
+        """
+        A game continuing from `state` (a ClassicState) with the given
+        mine layout: the opened cells are copied, so the layout must be
+        consistent with their numbers.
+        """
+
+        sim = cls.custom(state.width, state.height, state.total_mines,
+                         level=level)
+        sim.new_game(mines=mines)
+
+        for cell, value in sim.values.items():
+            shown = state.cell(cell)
+
+            if shown is not None and shown >= 0:
+                sim.values[cell] = shown
+                sim.opened += 1
+
+        return sim
+
+    def clone(self):
+        """Independent copy of the game so far (shares the fixed layout)."""
+
+        sim = ClassicSimulator.__new__(ClassicSimulator)
+        sim.__dict__.update(self.__dict__)
+        sim.values = dict(self.values)
+        sim.rng = random.Random(self.rng.random())
+        return sim
+
     # --- Lifecycle (ClassicBrowser interface) --------------------------
 
     def open(self, level="expert", mode="standard"):

@@ -128,6 +128,61 @@ Takeaways:
 - The model policy plays about 4x slower in simulation (expert: 21 vs 97
   games/s), since it scores every candidate.
 
+## 6. Rollout headroom: is there much more to gain? (validation seeds)
+
+Before trying a stronger learner, we measured how much better any choice
+among the top guesses could be. On 1,500 validation expert games (seeds
+2,000,001–2,001,500), at each of the 6,818 guesses the solver's 5
+lowest-probability candidates were each played out on the same 32 mine
+layouts sampled from the exact posterior given the visible board (never
+the true layout, which would leak the answer). Each playout continues
+with the solver policy. A split-half estimator picks the best candidate
+on 16 layouts and scores it on the other 16, so lucky candidates don't
+inflate the estimate.
+
+| Guesses | Decisions | Gain per game of choosing by rollouts (CI) |
+|---|---|---|
+| All | 6,818 | −1.6 points (−2.5 to −0.7) |
+| Later guesses only (not the first click) | 5,318 | −0.3 points (−1.0 to +0.4) |
+
+Always taking a fixed rank instead of the solver's choice (no selection,
+so no winner's curse) is worse at every rank:
+
+| Candidate rank (0 = solver's choice) | Later guesses: win-probability change (CI) | First click |
+|---|---|---|
+| 1 | −0.49 points (±0.20) | −1.09 (±0.61) |
+| 2 | −0.37 (±0.21) | −1.79 (±0.62) |
+| 3 | −1.17 (±0.23) | −3.52 (±0.61) |
+| 4 | −1.40 (±0.23) | −4.07 (±0.60) |
+
+Conclusion: on expert, the lowest-probability guess is already about as
+good as any choice among the top candidates that this sample size can
+find; any remaining gain is under about 1 win-rate point per game. We
+therefore did not train on rollout labels (they would mostly be noise),
+which is consistent with v2's non-significant expert gain. Headroom was
+measured on expert only; beginner and intermediate, where v2 does gain,
+were not measured.
+
+```
+python rollout_data.py --level expert --split validation --games 1500 --samples 32 --top-k 5   # ~2.8 h
+python rollout_data.py --report data/training/rollouts_validation_expert.npz
+```
+
+## 7. Live check of the model policy
+
+`play.py --policy model` on 1000mines.com, beginner, headless Chrome.
+Live boards aren't seeded, so the two policies play different boards and
+this is a sanity check, not a paired comparison.
+
+| Policy | Live, 100 games | Simulator, 20,000 test games |
+|---|---|---|
+| Solver | 88% (CI ≈ 80–93%) | 90.38% |
+| Model v2 | 93% (CI ≈ 86–97%) | 91.63% |
+
+The model opens in the corner and behaves as in the simulator. An earlier
+10-game smoke test won only 6; its four losses were three forced 50/50
+guesses and one 11% guess, i.e. bad luck in a small sample.
+
 ## Caveat on the test split
 
 The test split was used for both v1 (5,000 games) and v2. Any further model

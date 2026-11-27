@@ -174,6 +174,12 @@ class ClassicBot:
 
         if hasattr(self.policy, "start_game"):
             self.policy.start_game()
+
+        return self.play_current()
+
+    def play_current(self):
+        """Play the game in progress (possibly already started) to the end."""
+
         result = GameResult(level=self.browser.level, mode=self.browser.mode,
                             won=False)
         unrecognized = set()
@@ -236,7 +242,7 @@ class ClassicBot:
             f"opened {result.opened_fraction:6.1%} | "
             f"guesses {result.guesses} "
             f"{[f'{p:.2f}' for p in result.guess_probabilities]} | "
-            f"{result.seconds:.1f}s | face {result.final_face}"
+            f"{result.seconds:.1f}s"
             + (f" | unrecognized {result.unrecognized_states}"
                if unrecognized else "")
         )

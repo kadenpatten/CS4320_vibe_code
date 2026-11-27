@@ -7,8 +7,12 @@ Facts about the page this relies on (measured on the live site):
   data-x / data-y (0-based) and data-state: "closed", "flagged",
   "empty", "1".."8", or "bombExploded". Unopened mines are not
   revealed in the DOM, during play or after a loss.
-* One mine ends the game. The face button ([aria-label="New game"])
-  shows smile.svg while playing and sad.svg after a loss.
+* One mine ends the game. The button above the board
+  ([aria-label="New game"]) has a background image whose file name gives
+  the game state: smile.svg while playing, glasses.svg after a win,
+  sad.svg after a loss. Those names are left over from the classic
+  smiley; the pictures are a compass, a star with a checkmark, and a red
+  shield. We keep the file names as the state ("face").
 * The two counters beside the face are rows of digit images named
   "<digit>.<hash>.svg": mines left (total - flags) and seconds.
 * "Game" opens a menu of buttons: New, Beginner, Intermediate,
@@ -23,6 +27,7 @@ the page draws in each cell (the SVG tile is chosen from it).
 
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass
 
 from selenium import webdriver
@@ -133,10 +138,20 @@ class ClassicState:
         return 0 <= x < self.width and 0 <= y < self.height
 
     def count(self, value):
-        return sum(
-            1 for c, v in self.board.cells.items()
-            if v == value and self.in_bounds(c)
-        )
+        """
+        Number of on-board cells with `value`. Counted once per state
+        (a state is a snapshot; its board is never modified).
+        """
+
+        counts = self.__dict__.get("_counts")
+
+        if counts is None:
+            counts = Counter(
+                v for c, v in self.board.cells.items() if self.in_bounds(c)
+            )
+            self.__dict__["_counts"] = counts
+
+        return counts[value]
 
     @property
     def lost(self):

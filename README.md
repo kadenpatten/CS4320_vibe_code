@@ -27,6 +27,15 @@ mine counting raised expert from 35.4% to 38.0% (10,000 paired games). The
 simulator was checked against the live site: 39/100 expert games won live,
 vs 35.6% over 1000 simulated games.
 
+Other findings:
+- **Little room left on expert.** Playing out the top 5 guesses on sampled
+  boards found no choice measurably better than the safest cell (later
+  guesses: −0.3 points per game, CI −1.0 to +0.4). So we did not train a
+  model on these playout results.
+- **Live check.** With the model choosing guesses, the bot won 93/100
+  beginner games on 1000mines.com, vs 88/100 for the solver (different
+  boards, so a sanity check only).
+
 ## Setup
 
 Python 3.12. Exact package versions are pinned in `requirements.txt`.
@@ -65,6 +74,43 @@ exploration randomness is seeded from the game seed, so outputs don't depend
 on the number of worker processes. A trained model is committed in `models/`,
 so `python evaluate.py` alone checks the reported numbers.
 
+Long runs use all but one CPU core and keep Windows from sleeping while they
+run (`keep_awake.py`; it can't stop a laptop from sleeping when the lid is
+closed). Run one long job at a time: training slows down a lot when it
+competes with a simulation for the CPU.
+
+### Rollout headroom (optional)
+
+```
+python rollout_data.py --level expert --split validation --games 1500 --samples 32 --top-k 5
+python rollout_data.py --report data/training/rollouts_validation_expert.npz
+```
+
+This measures how much better any guess could be than the solver's. At each
+forced guess, the 5 lowest-probability candidates are each played out on the
+same 32 mine layouts. The layouts are sampled from the exact posterior given
+the visible board (`ml/sampling.py`), never the true layout, which would leak
+the answer. Each playout continues with the solver. The report
+(`ml/rollouts.py`) picks the best candidate on half of the layouts and scores
+it on the other half, so it isn't fooled by a candidate that got lucky. The
+run above takes about 3 hours; the results are in
+[`results/RESULTS.md`](results/RESULTS.md), section 6.
+
+### Project layout
+
+| Path | Contents |
+|---|---|
+| `game/` | live-site driver (`classic.py`), bot loop (`classic_bot.py`), offline simulator (`simulator.py`) |
+| `solver/` | constraint solver: exact mine probabilities (`analyze_counted`) |
+| `ml/` | features, guess policies, seeds, layout sampling, rollout analysis, model loading |
+| `generate_data.py`, `train.py`, `evaluate.py`, `reproduce.py` | the ML pipeline |
+| `simulate.py`, `compare_runs.py` | simulated runs and paired comparisons |
+| `rollout_data.py` | rollout headroom measurement |
+| `play.py` | play classic mode live |
+| `models/` | the trained model and its metadata |
+| `results/` | evaluation outputs and the full results write-up |
+| `docs/ai_usage_log.md` | how AI tools were used, including corrected and rejected output |
+
 ### How the data and model work
 
 - **Decisions:** every forced guess. `ml/features.py` lists the candidates:
@@ -91,7 +137,13 @@ so `python evaluate.py` alone checks the reported numbers.
 python play.py                                   # 1 expert game, visible Chrome
 python play.py --level beginner --games 50 --headless
 python play.py --mode no-guessing --games 10
+python play.py --level beginner --games 100 --policy solver --headless
+python play.py --keep-open                       # leave Chrome open until Enter
 ```
+
+By default, guesses are made with the trained model
+(`models/guess_model.joblib`, or `--model <path>`); `--policy solver`
+guesses the lowest P(mine) instead. Safe moves are the same either way.
 
 Levels: beginner (9x9, 10 mines), intermediate (16x16, 40), expert (30x16, 99).
 Each run writes `runs/<timestamp>_<level>/`:
@@ -204,6 +256,21 @@ in percent.
 ```
 python -m pytest
 ```
+
+What the tests cover:
+- `test_classic.py`: reading the classic board, and the bot.
+- `test_simulator.py`: the simulator's rules.
+- `test_counting.py`: exact counting, checked against brute-force
+  enumeration on random boards.
+- `test_ml.py`: features, policies, model loading, and identical data for any
+  number of workers.
+- `test_rollout.py`: the layout sampler (frequencies checked against brute
+  force) and rollouts.
+
+The older `test_cells.py`, `test_solver.py` and `test_game.py` cover
+infinite mode's pixel classifier, the solver, and the infinite-mode bot.
+Some random-board solver tests are skipped when a board's frontier is
+empty or too large to check by brute force.
 
 `tests/golden/` holds hand-verified classifications of the captures in `data/`.
 To add a capture, run `inspect_board.py <name>`, check the debug image, then
